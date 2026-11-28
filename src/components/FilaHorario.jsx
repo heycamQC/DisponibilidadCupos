@@ -1,13 +1,11 @@
 
 import { SillaIcon } from './SillaIcon';
+import { leerCapacidad } from '../utils/filtrosCupos';
 
 export const FilaHorario = ({ dato, temaColores }) => {
-  const maximo = parseInt(dato['Capacidad Máxima']) || 0;
-  const ocupados = parseInt(dato['Cupos Ocupados']) || 0;
-  const disponibles = maximo - ocupados > 0 ? maximo - ocupados : 0;
-
-  const sillasOcupadas = Array.from({ length: ocupados });
-  const sillasDisponibles = Array.from({ length: disponibles });
+  const capacidad = leerCapacidad(dato);
+  const sillasOcupadas = Array.from({ length: capacidad?.ocupados ?? 0 });
+  const sillasDisponibles = Array.from({ length: capacidad?.disponibles ?? 0 });
 
   return (
     <div className="fila-horario">
@@ -20,6 +18,7 @@ export const FilaHorario = ({ dato, temaColores }) => {
       </div>
       
       <div className="contenedor-sillas">
+        {!capacidad && <span className="texto-horario">Disponibilidad por confirmar.</span>}
         {sillasOcupadas.map((_, index) => (
           <SillaIcon 
             key={`ocupada-${index}`} 
