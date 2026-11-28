@@ -2,6 +2,7 @@ import { useState, useMemo ,useEffect } from 'react';
 import { useHorarios } from './hooks/useHorarios';
 import { FilaHorario } from './components/FilaHorario';
 import { SillaIcon } from './components/SillaIcon';
+import { normalizarTexto, filtrarOferta, seccionesOferta } from './utils/filtrosCupos';
 import './App.css';
 
 // DICCIONARIO DE TEMAS POR IDIOMA
@@ -18,11 +19,6 @@ const temasIdiomas = {
   'default': { fondo: '#040405', ocupada: '#f442f4', disponible: '#ffb5d7', bloqueFondo: '#64007d', bloqueTexto: '#ffbae4' }
 };
 
-const normalizarTexto = (texto) => {
-  if (!texto) return "";
-  return String(texto).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-};
-
 function App() {
   const { horarios, cargando, error } = useHorarios();
   const [cursoSeleccionado, setCursoSeleccionado] = useState("");
@@ -32,12 +28,14 @@ function App() {
   const parametroIdUrl = String(searchParams.get("id") || "").toLowerCase().trim();
   const parametroCursoUrl = String(searchParams.get("curso") || searchParams.get("taller") || searchParams.get("idioma") || "");
   const parametroPlanUrl = String(searchParams.get("plan") || searchParams.get("modalidad") || "");
+  const parametroFormato = searchParams.get("formato") || "";
+  const parametroGestion = searchParams.get("gestion") || "";
   const parametroVista = String(searchParams.get("vista") || "");
 
   const esVistaEstudiante = Boolean(parametroIdUrl ||parametroCursoUrl);
 
   const horariosActivos = useMemo(() => {
-    return horarios.filter(h => h.Estado !== 'Inactivo');
+    return horarios.filter(h => normalizarTexto(h.Estado) === 'activo');
   }, [horarios]);
 
   const cursosDisponibles = useMemo(() => {
@@ -68,12 +66,14 @@ function App() {
       cursoRealAMostrar = cursoEncontrado || parametroCursoUrl;
     }
   } else {
-    cursoRealAMostrar = cursoSeleccionado || (cursosDisponibles.length > 0 ? cursosDisponibles[0] : "");
+    cursoRealAMostrar = cursosDisponibles.includes(cursoSeleccionado) ? cursoSeleccionado : (cursosDisponibles[0] || "");
   }
 
   const horariosDelCurso = useMemo(() => {
-    return horariosActivos.filter(h => normalizarTexto(h.NombreCurso) === normalizarTexto(cursoRealAMostrar));
-  }, [horariosActivos, cursoRealAMostrar]);
+    return horariosActivos.filter(h => parametroIdUrl
+      ? normalizarTexto(h.ID) === normalizarTexto(parametroIdUrl)
+      : normalizarTexto(h.NombreCurso) === normalizarTexto(cursoRealAMostrar));
+  }, [horariosActivos, cursoRealAMostrar, parametroIdUrl]);
 
   const temaActual = useMemo(() => {
     const primeraFila = horariosDelCurso[0];
@@ -112,12 +112,12 @@ function App() {
     );
   }
 
-  const cursosEstandar = horariosDelCurso.filter(h => h.Modalidad === 'Estándar');
-  const cursosIntensivo = horariosDelCurso.filter(h => h.Modalidad === 'Intensivo');
-  const horariosSinModalidad = horariosDelCurso.filter(h =>!h.Modalidad ||(normalizarTexto(h.Modalidad) !== 'estandar' && normalizarTexto(h.Modalidad) !== 'intensivo'));
-  const planNormalizado = normalizarTexto(parametroPlanUrl);
-  const mostrarEstandar = !planNormalizado || planNormalizado.includes('estandar');
-  const mostrarIntensivo = !planNormalizado || planNormalizado.includes('intensivo');
+  const oferta = filtrarOferta(horariosDelCurso, {
+    modalidad: parametroPlanUrl,
+    formato: parametroFormato,
+    gestion: parametroGestion
+  });
+  const secciones = seccionesOferta(oferta);
 
   return (
     <div className="contenedor-principal" style={{
@@ -151,7 +151,7 @@ function App() {
             onChange={(e) => setCursoSeleccionado(e.target.value)}
           >
             {cursosDisponibles.map(curso => (
-              <option key={curso} value={curso} style={{ backgroundColor: temaActual.fondo, color: temasIdiomas }}>
+              <option key={curso} value={curso} style={{ backgroundColor: temaActual.fondo, color: "white" }}>
                 {curso}
               </option>
             ))}
@@ -159,31 +159,16 @@ function App() {
         </div>
       )}
 
-      {horariosSinModalidad.length > 0 && (
-        <div className="seccion-modalidad">
-          <h2 className="subtitulo">Horarios</h2>
-          {horariosSinModalidad.map((horario, index) => (
-            <FilaHorario key={`sin-modalidad-${index}`} dato={horario} temaColores={temaActual} />
+      {secciones.map(({ clave, titulo, filas }) => (
+        <div className="seccion-modalidad" key={clave}>
+          <h2 className="subtitulo">{titulo}</h2>
+          {filas.map((horario, index) => (
+            <FilaHorario key={`${clave}-${index}`} dato={horario} temaColores={temaActual} />
           ))}
         </div>
-      )}
-
-      {mostrarEstandar && cursosEstandar.length > 0 && (
-        <div className="seccion-modalidad">
-          <h2 className="subtitulo">Estándar</h2>
-          {cursosEstandar.map((horario, index) => (
-            <FilaHorario key={`estandar-${index}`} dato={horario} temaColores={temaActual} />
-          ))}
-        </div>
-      )}
-
-      {mostrarIntensivo && cursosIntensivo.length > 0 && (
-        <div className="seccion-modalidad">
-          <h2 className="subtitulo">Intensivo</h2>
-          {cursosIntensivo.map((horario, index) => (
-            <FilaHorario key={`intensivo-${index}`} dato={horario} temaColores={temaActual} />
-          ))}
-        </div>
+      ))}
+      {secciones.length === 0 && (
+        <p className="texto-horario">No hay horarios activos para esta consulta.</p>
       )}
     </div>
   );
